@@ -1,0 +1,36 @@
+// Messages between the wearer app, the relay and the whisperer page.
+//
+// Audio goes wearer -> whisperers as binary WebSocket frames: raw PCM,
+// 16 kHz, signed 16-bit little-endian, mono (one 100 ms chunk = 3200 bytes).
+// Everything else is JSON text frames. The relay forwards wearer messages to
+// whisperers and whisperer messages to wearers, except ping (answered by the
+// relay itself).
+
+export type Role = 'wearer' | 'whisperer'
+
+/** How the wearer acknowledged a message. */
+export type AckKind = 'tap' | 'nod' | 'shake' | 'hold'
+
+export type Presence = { type: 'presence'; wearers: number; whisperers: number }
+export type Ping = { type: 'ping'; t: number }
+export type Pong = { type: 'pong'; t: number }
+
+/** Whisperer -> wearer. */
+export type Say = { type: 'say'; id: string; text: string }
+
+/** Wearer -> whisperers. */
+export type Shown = { type: 'shown'; id: string }
+export type Ack = { type: 'ack'; id: string | null; kind: AckKind }
+export type Status = { type: 'status'; mic: boolean; imu: boolean; fake: boolean; note?: string }
+
+export type FromWhisperer = Say | Ping
+export type FromWearer = Shown | Ack | Status | Ping
+export type ToWearer = Say | Presence | Pong
+export type ToWhisperer = Shown | Ack | Status | Presence | Pong
+
+export const SAMPLE_RATE = 16000
+
+export function relayUrl(role: Role, room: string): string {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  return `${proto}//${location.host}/relay?role=${role}&room=${encodeURIComponent(room)}`
+}

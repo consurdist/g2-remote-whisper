@@ -1,0 +1,25 @@
+{
+  "name": "remote-whisper",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "pack": "npm run build && evenhub pack app.json dist -o remote-whisper.ehpk --sdk-ver 0.0.16",
+    "simulate": "evenhub-simulator --automation-port 9898 'http://localhost:5173/?fake'"
+  },
+  "dependencies": {
+    "@evenrealities/even_hub_sdk": "0.0.16"
+  },
+  "devDependencies": {
+    "@evenrealities/evenhub-cli": "^0.3.1",
+    "@evenrealities/evenhub-simulator": "^0.9.5",
+    "@types/node": "^22.0.0",
+    "@types/ws": "^8.5.0",
+    "typescript": "^5.7.0",
+    "vite": "^8.4.1",
+    "ws": "^8.23.1"
+  }
+}

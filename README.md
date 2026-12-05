@@ -1,0 +1,69 @@
+# Remote Whisper
+
+A second person listens to your G2 microphone live and types to your glasses.
+You acknowledge with a tap or a nod, or say "no" with a head shake. They see
+when each message reached the glasses and how you answered.
+
+```
+G2 mic ──PCM──▶ wearer app (phone) ──WS──▶ relay ──▶ whisperer page (plays audio)
+G2 display ◀── wearer app ◀──WS── relay ◀── whisperer types
+```
+
+## Parts
+
+| Path | What it is |
+|---|---|
+| `src/main.ts` | Wearer app (Even Hub plugin). Streams the glasses mic, shows messages, sends acks. |
+| `src/gestures.ts` | Nod / shake detector for the accelerometer at P100, from `imu-probe/FINDINGS.md`. |
+| `whisper.html`, `src/whisper.ts` | Whisperer page: audio playback, typing, quick prompts, delivery and ack status. |
+| `src/protocol.ts` | Message types shared by both sides. |
+| `relay/relay.ts` | Dev relay: a WebSocket at `/relay` on the Vite dev server. Logs to `logs/<start>-<room>.jsonl`. |
+
+Audio is raw 16 kHz s16le mono in 100 ms chunks (3200 B, ~32 KB/s). No speech
+recognition, no backend beyond the relay.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+- **Simulator:** `npm run simulate`. `?fake` swaps the mic for a warbling
+  tone; the simulator has no IMU, so only tap acks work there.
+- **Glasses:** `npx evenhub qr --url http://$(ipconfig getifaddr en0):5173/ -e`
+  and scan it from Developer Mode in the Even Realities App.
+- **Whisperer:** open `http://<mac-ip>:5173/whisper.html` on any device on the
+  same network, then **Start listening**.
+- **Rooms:** add `?room=<name>` to both URLs. The default is `dev`.
+
+## On the glasses
+
+| Input | Does |
+|---|---|
+| Tap (ring or temple) | "got it" |
+| Nod | "got it (nod)" |
+| Shake | "no" |
+| Long press | "need help" (the OS may claim it) |
+| Swipe up / down | earlier / later messages |
+| Double tap | exit (system confirm dialog) |
+
+The header shows the relay link, whether mic audio is flowing, and how many
+people are listening. The latest message dims after 20 s.
+
+## Open questions for the first hardware run
+
+1. **Delay:** mouth to whisperer's ears, and whisperer's Enter to glasses. The
+   page shows "on glasses in N ms"; audio delay needs a clap test.
+2. **Phone locked:** does the mic stream stop like the IMU does (~3 min)? The
+   relay logs `audioGap` and the wearer sends "mic paused / resumed".
+3. **Gestures:** are the nod / shake thresholds right on real heads, and do
+   head movements while talking trigger false acks?
+4. **WebSocket from the Even App WebView:** same-origin, so no whitelist
+   entry should be needed. Confirm.
+
+## Consent
+
+This streams other people's voices to a third party. Only use it where
+everyone in the conversation knows and agrees; in some places doing otherwise
+is illegal.

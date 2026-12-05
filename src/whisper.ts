@@ -1,0 +1,275 @@
+// Whisperer page: plays the wearer's mic and sends text to their glasses.
+
+import { relayUrl, SAMPLE_RATE, type AckKind, type FromWhisperer, type Status, type ToWhisperer } from './protocol'
+
+const ROOM = new URLSearchParams(location.search).get('room') ?? 'dev'
+const CANNED = ['Slow down', 'Good, keep going', 'Ask them a question', 'Pause. Breathe.', 'Wrap it up', 'Say less', 'Smile']
+
+/** Playback starts this far behind live, to absorb network jitter. */
+const JITTER_S = 0.15
+/** If the queued audio grows beyond this, skip ahead to stay live. */
+const MAX_LAG_S = 0.6
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
+
+type Sent = {
+  id: string
+  text: string
+  at: number
+  shownMs?: number
+  acks: { kind: AckKind; ms: number }[]
+}
+
+const state = {
+  link: false,
+  rtt: null as number | null,
+  wearers: 0,
+  whisperers: 0,
+  wearer: null as Status | null,
+  wearerNote: '',
+  frames: 0,
+  framesLastSec: 0,
+  lastFrame: 0,
+  gaps: 0,
+  skips: 0,
+  sent: [] as Sent[],
+}
+
+// ---------------------------------------------------------------------------
+// Relay
+// ---------------------------------------------------------------------------
+let ws: WebSocket | null = null
+let retryMs = 1000
+
+function connect(): void {
+  const sock = new WebSocket(relayUrl('whisperer', ROOM))
+  sock.binaryType = 'arraybuffer'
+  ws = sock
+  sock.onopen = () => {
+    retryMs = 1000
+    state.link = true
+    render()
+  }
+  sock.onclose = () => {
+    state.link = false
+    state.wearers = 0
+    render()
+    setTimeout(connect, retryMs)
+    retryMs = Math.min(retryMs * 2, 10_000)
+  }
+  sock.onerror = () => sock.close()
+  sock.onmessage = ev => {
+    if (ev.data instanceof ArrayBuffer) {
+      onAudio(ev.data)
+      return
+    }
+    onMessage(JSON.parse(ev.data) as ToWhisperer)
+  }
+}
+
+function send(msg: FromWhisperer): boolean {
+  if (ws?.readyState !== WebSocket.OPEN) return false
+  ws.send(JSON.stringify(msg))
+  return true
+}
+
+setInterval(() => send({ type: 'ping', t: performance.now() }), 5000)
+
+function onMessage(msg: ToWhisperer): void {
+  switch (msg.type) {
+    case 'presence':
+      state.wearers = msg.wearers
+      state.whisperers = msg.whisperers
+      break
+    case 'pong':
+      state.rtt = Math.round(performance.now() - msg.t)
+      break
+    case 'status':
+      state.wearer = msg
+      if (msg.note) state.wearerNote = `${msg.note} at ${new Date().toLocaleTimeString()}`
+      break
+    case 'shown': {
+      const s = state.sent.find(x => x.id === msg.id)
+      if (s && s.shownMs === undefined) s.shownMs = Date.now() - s.at
+      break
+    }
+    case 'ack': {
+      const s = (msg.id && state.sent.find(x => x.id === msg.id)) || state.sent[0]
+      if (s) s.acks.push({ kind: msg.kind, ms: Date.now() - s.at })
+      break
+    }
+  }
+  render()
+}
+
+// ---------------------------------------------------------------------------
+// Sending
+// ---------------------------------------------------------------------------
+function say(text: string): void {
+  text = text.trim()
+  if (!text) return
+  const id = crypto.randomUUID().slice(0, 8)
+  if (!send({ type: 'say', id, text })) {
+    alert('Not connected to the relay.')
+    return
+  }
+  state.sent.unshift({ id, text, at: Date.now(), acks: [] })
+  if (state.sent.length > 50) state.sent.pop()
+  render()
+}
+
+const textEl = $<HTMLTextAreaElement>('text')
+textEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault()
+    say(textEl.value)
+    textEl.value = ''
+    updateCount()
+  }
+})
+textEl.addEventListener('input', updateCount)
+function updateCount(): void {
+  $('count').textContent = `${textEl.value.length} / 400`
+}
+$('send').addEventListener('click', () => {
+  say(textEl.value)
+  textEl.value = ''
+  updateCount()
+  textEl.focus()
+})
+
+const cannedEl = $('canned')
+CANNED.forEach((text, i) => {
+  const b = document.createElement('button')
+  b.innerHTML = `${text}<kbd>⌥${i + 1}</kbd>`
+  b.addEventListener('click', () => say(text))
+  cannedEl.appendChild(b)
+})
+document.addEventListener('keydown', e => {
+  const m = /^Digit([1-9])$/.exec(e.code)
+  if (e.altKey && m) {
+    const text = CANNED[Number(m[1]) - 1]
+    if (text) {
+      e.preventDefault()
+      say(text)
+    }
+  }
+})
+
+// ---------------------------------------------------------------------------
+// Audio playback: each 100 ms PCM chunk becomes a scheduled buffer.
+// ---------------------------------------------------------------------------
+let ctx: AudioContext | null = null
+let gain: GainNode | null = null
+let playAt = 0
+let level = 0
+
+let listening = false
+
+$('listen').addEventListener('click', async () => {
+  // A context created inside a click usually starts out running, so track
+  // the user's choice rather than reading ctx.state.
+  listening = !listening
+  if (!ctx) {
+    ctx = new AudioContext()
+    gain = ctx.createGain()
+    gain.connect(ctx.destination)
+  }
+  if (listening) {
+    playAt = 0
+    await ctx.resume()
+  } else {
+    await ctx.suspend()
+  }
+  render()
+})
+
+function onAudio(buf: ArrayBuffer): void {
+  const now = Date.now()
+  if (state.lastFrame && now - state.lastFrame > 500) state.gaps += 1
+  state.lastFrame = now
+  state.frames += 1
+
+  const pcm = new Int16Array(buf, 0, buf.byteLength >> 1)
+  const f32 = new Float32Array(pcm.length)
+  let sum = 0
+  for (let i = 0; i < pcm.length; i++) {
+    f32[i] = pcm[i] / 32768
+    sum += f32[i] * f32[i]
+  }
+  level = Math.min(1, Math.sqrt(sum / Math.max(1, pcm.length)) * 4)
+
+  if (!listening || !ctx || !gain || ctx.state !== 'running' || !pcm.length) return
+  const ab = ctx.createBuffer(1, f32.length, SAMPLE_RATE)
+  ab.copyToChannel(f32, 0)
+  const src = ctx.createBufferSource()
+  src.buffer = ab
+  src.connect(gain)
+  const t = ctx.currentTime
+  if (playAt < t) playAt = t + JITTER_S // underrun: restart behind live
+  else if (playAt - t > MAX_LAG_S) {
+    playAt = t + JITTER_S // too far behind: drop the backlog
+    state.skips += 1
+  }
+  src.start(playAt)
+  playAt += ab.duration
+}
+
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+let framesAtLastSec = 0
+setInterval(() => {
+  state.framesLastSec = state.frames - framesAtLastSec
+  framesAtLastSec = state.frames
+  render()
+}, 1000)
+
+function render(): void {
+  $('room').textContent = ROOM
+  const conn = $('conn')
+  conn.textContent = state.link ? (state.wearers ? 'wearer connected' : 'waiting for wearer') : 'offline'
+  conn.className = state.link ? (state.wearers ? 'ok' : 'warn') : 'bad'
+
+  const w = state.wearer
+  const audioAge = state.lastFrame ? (Date.now() - state.lastFrame) / 1000 : null
+  const cells: [string, string, string?][] = [
+    ['Relay RTT', state.rtt === null ? '–' : `${state.rtt} ms`],
+    ['Wearer mic', w ? (w.mic ? 'on' : 'off') + (w.fake ? ' (fake)' : '') : '–', w?.mic ? 'ok' : 'warn'],
+    ['Wearer IMU', w ? (w.imu ? 'on' : 'off') : '–', w?.imu ? 'ok' : 'dim'],
+    ['Audio', `${state.framesLastSec} frames/s`, state.framesLastSec >= 9 ? 'ok' : state.framesLastSec ? 'warn' : 'bad'],
+    ['Last audio', audioAge === null ? 'never' : `${audioAge.toFixed(1)} s ago`],
+    ['Gaps / skips', `${state.gaps} / ${state.skips}`],
+    ['Wearer note', state.wearerNote || '–'],
+  ]
+  $('stats').innerHTML = cells
+    .map(([k, v, cls]) => `<div><b>${k}</b><span class="${cls ?? ''}">${esc(v)}</span></div>`)
+    .join('')
+
+  const playing = listening && ctx?.state === 'running'
+  $('listen').textContent = playing ? 'Mute' : 'Start listening'
+  ;($('level') as HTMLMeterElement).value = level
+  $('buffer').textContent = playing && ctx ? `buffer ${Math.max(0, Math.round((playAt - ctx.currentTime) * 1000))} ms` : ''
+
+  $('log').innerHTML = state.sent
+    .map(s => {
+      const last = s.acks[s.acks.length - 1]
+      const cls = last ? (last.kind === 'shake' ? 'no' : 'acked') : s.shownMs !== undefined ? 'shown' : ''
+      const bits = [new Date(s.at).toLocaleTimeString()]
+      bits.push(s.shownMs !== undefined ? `on glasses in ${s.shownMs} ms` : 'not shown yet')
+      for (const a of s.acks) bits.push(`${ackLabel(a.kind)} after ${(a.ms / 1000).toFixed(1)} s`)
+      return `<li class="${cls}"><div>${esc(s.text)}</div><div class="meta">${bits.join(' · ')}</div></li>`
+    })
+    .join('')
+}
+
+function ackLabel(kind: AckKind): string {
+  return { tap: '✓ tap', nod: '✓ nod', shake: '✗ shake', hold: '? needs help' }[kind]
+}
+
+function esc(s: string): string {
+  return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+}
+
+connect()
+render()

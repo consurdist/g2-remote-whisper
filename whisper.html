@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Whisperer · Remote Whisper</title>
+    <style>
+      :root { color-scheme: dark; --bg: #1b1b1b; --panel: #252525; --line: #333; --text: #e5e5e5; --dim: #8a8a8a; --accent: #8fe28f; --warn: #f0b35a; --bad: #f07a6a; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+      main { max-width: 860px; margin: 0 auto; padding: 20px; display: grid; gap: 14px; }
+      header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+      h1 { font-size: 20px; margin: 0; }
+      .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+      .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 16px; font-size: 13px; }
+      .stats b { display: block; color: var(--dim); font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+      .ok { color: var(--accent); } .warn { color: var(--warn); } .bad { color: var(--bad); } .dim { color: var(--dim); }
+      .listen { display: flex; align-items: center; gap: 12px; }
+      meter { flex: 1; height: 12px; }
+      button { font: inherit; color: var(--text); background: #3a3a3a; border: 1px solid #484848; border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+      button:hover { background: #454545; }
+      button.primary { background: #2f4f2f; border-color: #3d6b3d; }
+      textarea { width: 100%; min-height: 80px; resize: vertical; font: inherit; color: var(--text); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+      .compose-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 12px; }
+      .canned { display: flex; flex-wrap: wrap; gap: 8px; }
+      .canned button kbd { color: var(--dim); font-size: 11px; margin-left: 6px; }
+      ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+      li { border-left: 3px solid var(--line); padding: 4px 10px; }
+      li.shown { border-color: #4a7a4a; } li.acked { border-color: var(--accent); } li.no { border-color: var(--bad); }
+      li .meta { font-size: 12px; color: var(--dim); }
+      code { font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Whisperer</h1>
+        <span class="dim">room <code id="room"></code></span>
+        <span id="conn" class="bad">offline</span>
+      </header>
+
+      <section class="panel stats" id="stats"></section>
+
+      <section class="panel listen">
+        <button id="listen" class="primary">Start listening</button>
+        <meter id="level" min="0" max="1" value="0"></meter>
+        <span id="buffer" class="dim" style="font-size:12px;min-width:120px"></span>
+      </section>
+
+      <section class="panel">
+        <textarea id="text" maxlength="400" placeholder="Type a whisper. Enter sends, Shift+Enter adds a new line."></textarea>
+        <div class="compose-foot">
+          <span class="dim" id="count">0 / 400</span>
+          <button id="send" class="primary">Send</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="canned" id="canned"></div>
+        <div class="dim" style="font-size:12px;margin-top:8px">Option+1…9 sends a quick prompt from anywhere.</div>
+      </section>
+
+      <section class="panel">
+        <ol id="log"></ol>
+      </section>
+    </main>
+    <script type="module" src="/src/whisper.ts"></script>
+  </body>
+</html>
