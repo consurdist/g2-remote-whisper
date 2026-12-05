@@ -29,10 +29,54 @@
       li.shown { border-color: #4a7a4a; } li.acked { border-color: var(--accent); } li.no { border-color: var(--bad); }
       li .meta { font-size: 12px; color: var(--dim); }
       code { font-size: 12px; }
+
+      /* Reaction pane: top-right on wide screens, first panel on narrow ones. */
+      #reaction { display: flex; align-items: center; gap: 14px; --c: var(--dim); }
+      #reaction svg { width: 84px; height: 84px; flex: none; overflow: visible; }
+      #reaction .head { transform-box: fill-box; transform-origin: 50% 100%; }
+      #reaction .face { fill: none; stroke: var(--c); stroke-width: 3; transition: stroke .3s; }
+      #reaction .lens { fill: color-mix(in srgb, var(--c) 25%, transparent); stroke: var(--c); stroke-width: 2.5; transition: all .3s; }
+      #reaction .r-kind { font-size: 22px; font-weight: 600; color: var(--c); transition: color .3s; }
+      #reaction .r-ago { font-size: 12px; color: var(--dim); }
+      #reaction .r-history { display: flex; gap: 4px; margin-top: 8px; }
+      #reaction .r-history span { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: #333; }
+      #reaction .r-history .yes { color: var(--accent); } #reaction .r-history .no { color: var(--bad); } #reaction .r-history .help { color: var(--warn); }
+      #reaction.yes { --c: var(--accent); } #reaction.no { --c: var(--bad); } #reaction.help { --c: var(--warn); }
+      #reaction.stale { --c: var(--dim); }
+      #reaction.flash { animation: flash .9s ease-out; }
+      @keyframes flash { from { box-shadow: 0 0 0 3px var(--c); } to { box-shadow: 0 0 0 0 transparent; } }
+      .head.nod { animation: nod .9s ease-in-out; }
+      .head.shake { animation: shake .9s ease-in-out; }
+      .head.tap { animation: tap .4s ease-out; }
+      .head.hold { animation: hold 1s ease-in-out; }
+      @keyframes nod { 0%,100% { transform: rotate(0) } 20%,60% { transform: translateY(5px) scaleY(.92) } 40%,80% { transform: none } }
+      @keyframes shake { 0%,100% { transform: none } 15%,55% { transform: translateX(-7px) rotate(-6deg) } 35%,75% { transform: translateX(7px) rotate(6deg) } }
+      @keyframes tap { 50% { transform: scale(1.08) } }
+      @keyframes hold { 25%,75% { transform: rotate(-10deg) } 50% { transform: rotate(-10deg) translateY(-2px) } }
+      @media (min-width: 1180px) {
+        #reaction { position: fixed; top: 20px; right: 20px; width: 250px; z-index: 1; }
+      }
     </style>
   </head>
   <body>
     <main>
+      <section class="panel" id="reaction" aria-live="polite">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <g class="head">
+            <circle class="face" cx="50" cy="46" r="30" />
+            <rect class="lens" x="27" y="38" width="20" height="13" rx="4" />
+            <rect class="lens" x="53" y="38" width="20" height="13" rx="4" />
+            <path class="face" d="M47 44 h6 M27 42 h-7 M73 42 h7" />
+            <path class="face" d="M40 63 q10 6 20 0" id="mouth" />
+          </g>
+          <path class="face" d="M38 80 v12 M62 80 v12" />
+        </svg>
+        <div>
+          <div class="r-kind" id="r-kind">No reaction yet</div>
+          <div class="r-ago" id="r-ago">Nods, shakes and taps show here</div>
+          <div class="r-history" id="r-history"></div>
+        </div>
+      </section>
       <header>
         <h1>Whisperer</h1>
         <span class="dim">room <code id="room"></code></span>

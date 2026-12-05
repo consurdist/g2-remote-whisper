@@ -96,6 +96,7 @@ function onMessage(msg: ToWhisperer): void {
     case 'ack': {
       const s = (msg.id && state.sent.find(x => x.id === msg.id)) || state.sent[0]
       if (s) s.acks.push({ kind: msg.kind, ms: Date.now() - s.at })
+      showReaction(msg.kind) // shown even when no message is pending
       break
     }
   }
@@ -218,6 +219,49 @@ function onAudio(buf: ArrayBuffer): void {
 }
 
 // ---------------------------------------------------------------------------
+// Reaction pane: every ack the wearer sends, animated on a little head.
+// ---------------------------------------------------------------------------
+const REACTION: Record<AckKind, { label: string; mood: 'yes' | 'no' | 'help'; icon: string; mouth: string }> = {
+  nod: { label: 'Nod: yes', mood: 'yes', icon: '✓', mouth: 'M40 63 q10 6 20 0' },
+  tap: { label: 'Tap: got it', mood: 'yes', icon: '✓', mouth: 'M40 63 q10 6 20 0' },
+  shake: { label: 'Shake: no', mood: 'no', icon: '✗', mouth: 'M40 67 q10 -6 20 0' },
+  hold: { label: 'Needs help', mood: 'help', icon: '?', mouth: 'M41 65 h18' },
+}
+/** After this long the latest reaction is shown as stale (grey). */
+const REACTION_STALE_MS = 10_000
+const reactions: { kind: AckKind; at: number }[] = []
+
+function showReaction(kind: AckKind): void {
+  reactions.unshift({ kind, at: Date.now() })
+  if (reactions.length > 8) reactions.pop()
+  const pane = $('reaction')
+  const head = pane.querySelector<SVGGElement>('.head')!
+  // Restart the animations even when the same reaction repeats.
+  pane.classList.remove('flash')
+  head.classList.remove('nod', 'shake', 'tap', 'hold')
+  void pane.getBoundingClientRect()
+  pane.classList.add('flash')
+  head.classList.add(kind)
+  renderReaction()
+}
+
+function renderReaction(): void {
+  const last = reactions[0]
+  if (!last) return
+  const r = REACTION[last.kind]
+  const age = Date.now() - last.at
+  const pane = $('reaction')
+  pane.classList.remove('yes', 'no', 'help', 'stale')
+  pane.classList.add(age > REACTION_STALE_MS ? 'stale' : r.mood)
+  $('mouth').setAttribute('d', r.mouth)
+  $('r-kind').textContent = r.label
+  $('r-ago').textContent = age < 2000 ? 'just now' : `${Math.round(age / 1000)} s ago`
+  $('r-history').innerHTML = reactions
+    .map(x => `<span class="${REACTION[x.kind].mood}" title="${REACTION[x.kind].label}">${REACTION[x.kind].icon}</span>`)
+    .join('')
+}
+
+// ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
 let framesAtLastSec = 0
@@ -228,6 +272,7 @@ setInterval(() => {
 }, 1000)
 
 function render(): void {
+  renderReaction()
   $('room').textContent = ROOM
   const conn = $('conn')
   conn.textContent = state.link ? (state.wearers ? 'wearer connected' : 'waiting for wearer') : 'offline'
