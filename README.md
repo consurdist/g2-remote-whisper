@@ -21,7 +21,8 @@ G2 display ◀── wearer app ◀──WS── relay ◀── whisperer type
 | `analysis/tune.ts` | Scores detector settings against the labelled runs (`node analysis/tune.ts`), or grid-searches them (`--grid`). |
 | `relay/relay.ts` | Dev relay: a WebSocket at `/relay` on the Vite dev server. Logs messages, audio gaps and the raw accelerometer stream to `logs/<start>-<room>.jsonl`. |
 
-Audio is raw 16 kHz s16le mono in 100 ms chunks (3200 B, ~32 KB/s). No speech
+Audio is raw 16 kHz s16le mono, 32 KB/s. The G2 sends it in 50 ms chunks
+(1600 B, 20 per second), not the 100 ms the docs describe. No speech
 recognition, no backend beyond the relay.
 
 ## Run it

@@ -27,8 +27,9 @@ const state = {
   whisperers: 0,
   wearer: null as Status | null,
   wearerNote: '',
-  frames: 0,
-  framesLastSec: 0,
+  bytes: 0,
+  /** Share of real-time audio that arrived in the last second (1 = all of it). */
+  liveLastSec: 0,
   lastFrame: 0,
   gaps: 0,
   skips: 0,
@@ -191,7 +192,7 @@ function onAudio(buf: ArrayBuffer): void {
   const now = Date.now()
   if (state.lastFrame && now - state.lastFrame > 500) state.gaps += 1
   state.lastFrame = now
-  state.frames += 1
+  state.bytes += buf.byteLength
 
   const pcm = new Int16Array(buf, 0, buf.byteLength >> 1)
   const f32 = new Float32Array(pcm.length)
@@ -264,10 +265,12 @@ function renderReaction(): void {
 // ---------------------------------------------------------------------------
 // Rendering
 // ---------------------------------------------------------------------------
-let framesAtLastSec = 0
+// The glasses send 50 ms chunks (the docs say 100 ms), so count bytes, not
+// chunks: 16 kHz x 2 bytes = 32000 bytes per second of audio.
+let bytesAtLastSec = 0
 setInterval(() => {
-  state.framesLastSec = state.frames - framesAtLastSec
-  framesAtLastSec = state.frames
+  state.liveLastSec = (state.bytes - bytesAtLastSec) / (SAMPLE_RATE * 2)
+  bytesAtLastSec = state.bytes
   render()
 }, 1000)
 
@@ -284,7 +287,7 @@ function render(): void {
     ['Relay RTT', state.rtt === null ? '–' : `${state.rtt} ms`],
     ['Wearer mic', w ? (w.mic ? 'on' : 'off') + (w.fake ? ' (fake)' : '') : '–', w?.mic ? 'ok' : 'warn'],
     ['Wearer IMU', w ? (w.imu ? 'on' : 'off') : '–', w?.imu ? 'ok' : 'dim'],
-    ['Audio', `${state.framesLastSec} frames/s`, state.framesLastSec >= 9 ? 'ok' : state.framesLastSec ? 'warn' : 'bad'],
+    ['Audio', `${Math.round(state.liveLastSec * 100)}% live`, state.liveLastSec >= 0.9 ? 'ok' : state.liveLastSec ? 'warn' : 'bad'],
     ['Last audio', audioAge === null ? 'never' : `${audioAge.toFixed(1)} s ago`],
     ['Gaps / skips', `${state.gaps} / ${state.skips}`],
     ['Wearer note', state.wearerNote || '–'],

@@ -1,7 +1,8 @@
 // Messages between the wearer app, the relay and the whisperer page.
 //
 // Audio goes wearer -> whisperers as binary WebSocket frames: raw PCM,
-// 16 kHz, signed 16-bit little-endian, mono (one 100 ms chunk = 3200 bytes).
+// 16 kHz, signed 16-bit little-endian, mono. The G2 sends 50 ms chunks
+// (1600 bytes, 20 per second); the docs say 100 ms.
 // Everything else is JSON text frames. The relay forwards wearer messages to
 // whisperers and whisperer messages to wearers, except ping (answered by the
 // relay itself) and imu (only written to the relay log).
