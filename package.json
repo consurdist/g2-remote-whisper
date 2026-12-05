@@ -8,7 +8,9 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "pack": "npm run build && evenhub pack app.json dist -o remote-whisper.ehpk --sdk-ver 0.0.16",
-    "simulate": "evenhub-simulator --automation-port 9898 'http://localhost:5173/?fake'"
+    "simulate": "evenhub-simulator --automation-port 9898 'http://localhost:5173/?fake'",
+    "tunnel": "TUNNEL_TOKEN=\"$(cat .tunnel-token)\" cloudflared tunnel run",
+    "link": "node -e \"console.log('https://whisper.lophian.dev/?key=' + require('fs').readFileSync('.whisper-key','utf8').trim())\""
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "0.0.16"

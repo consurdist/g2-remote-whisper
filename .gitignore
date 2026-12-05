@@ -3,3 +3,5 @@ dist
 logs
 *.ehpk
 .DS_Store
+.tunnel-token
+.whisper-key

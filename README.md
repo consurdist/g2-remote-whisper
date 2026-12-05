@@ -39,6 +39,30 @@ npm run dev
   same network, then **Start listening**.
 - **Rooms:** add `?room=<name>` to both URLs. The default is `dev`.
 
+## Sharing with a remote whisperer (Cloudflare tunnel)
+
+`whisper.lophian.dev` is a Cloudflare Tunnel (`g2-remote-whisper`, remotely
+managed) that forwards to the dev server on this Mac. Nothing is hosted
+remotely: when the Mac or `npm run dev` is off, the page is down.
+
+```bash
+brew install cloudflared   # once
+npm run dev                # in one terminal
+npm run tunnel             # in another; reads the token from .tunnel-token
+npm run link               # prints the secret link to send your friend
+```
+
+- **Secret link:** requests through the tunnel need the key from
+  `.whisper-key`, once in the URL (it becomes a 30-day cookie), else 404.
+  Public visitors only get the whisperer page and can only join the relay
+  as a whisperer. See `relay/gate.ts`.
+- **Revoke all links:** delete `.whisper-key` and restart `npm run dev`.
+- **Secrets:** `.tunnel-token` and `.whisper-key` are git-ignored. A new
+  tunnel token comes from the Cloudflare dashboard (Zero Trust → Networks →
+  Tunnels) or the API.
+- The phone keeps using the LAN URL; only the whisperer goes through the
+  tunnel.
+
 ## On the glasses
 
 | Input | Does |
