@@ -17,5 +17,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "relay", "vite.config.ts"]
+  "include": ["src", "relay", "analysis", "vite.config.ts"]
 }

@@ -67,6 +67,10 @@ class Room {
       from.ws.send(JSON.stringify({ type: 'pong', t: msg.t }))
       return
     }
+    if (msg.type === 'imu') {
+      this.log({ k: 'imu', s: (msg as { s?: unknown }).s })
+      return
+    }
     this.log({ k: 'msg', from: from.role, msg })
     this.send(from.role === 'wearer' ? 'whisperer' : 'wearer', text, false)
   }

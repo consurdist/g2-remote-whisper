@@ -17,7 +17,8 @@ G2 display ◀── wearer app ◀──WS── relay ◀── whisperer type
 | `src/gestures.ts` | Nod / shake detector for the accelerometer at P100, from `imu-probe/FINDINGS.md`. |
 | `whisper.html`, `src/whisper.ts` | Whisperer page: audio playback, typing, quick prompts, delivery and ack status. |
 | `src/protocol.ts` | Message types shared by both sides. |
-| `relay/relay.ts` | Dev relay: a WebSocket at `/relay` on the Vite dev server. Logs to `logs/<start>-<room>.jsonl`. |
+| `analysis/replay.ts` | Replays recorded accelerometer data (relay logs or `imu-probe` logs) through the gesture detector: `node analysis/replay.ts logs/<file>.jsonl`. |
+| `relay/relay.ts` | Dev relay: a WebSocket at `/relay` on the Vite dev server. Logs messages, audio gaps and the raw accelerometer stream to `logs/<start>-<room>.jsonl`. |
 
 Audio is raw 16 kHz s16le mono in 100 ms chunks (3200 B, ~32 KB/s). No speech
 recognition, no backend beyond the relay.

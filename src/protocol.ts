@@ -4,7 +4,7 @@
 // 16 kHz, signed 16-bit little-endian, mono (one 100 ms chunk = 3200 bytes).
 // Everything else is JSON text frames. The relay forwards wearer messages to
 // whisperers and whisperer messages to wearers, except ping (answered by the
-// relay itself).
+// relay itself) and imu (only written to the relay log).
 
 export type Role = 'wearer' | 'whisperer'
 
@@ -22,9 +22,11 @@ export type Say = { type: 'say'; id: string; text: string }
 export type Shown = { type: 'shown'; id: string }
 export type Ack = { type: 'ack'; id: string | null; kind: AckKind }
 export type Status = { type: 'status'; mic: boolean; imu: boolean; fake: boolean; note?: string }
+/** Raw accelerometer readings for the relay log only: [ms since app start, x, y, z]. */
+export type Imu = { type: 'imu'; s: [number, number, number, number][] }
 
 export type FromWhisperer = Say | Ping
-export type FromWearer = Shown | Ack | Status | Ping
+export type FromWearer = Shown | Ack | Status | Imu | Ping
 export type ToWearer = Say | Presence | Pong
 export type ToWhisperer = Shown | Ack | Status | Presence | Pong
 

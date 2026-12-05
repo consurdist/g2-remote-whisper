@@ -108,7 +108,9 @@ function onMessage(msg: ToWhisperer): void {
 function say(text: string): void {
   text = text.trim()
   if (!text) return
-  const id = crypto.randomUUID().slice(0, 8)
+  // Not crypto.randomUUID: it only exists in secure contexts, and this page
+  // is usually opened over plain http on the LAN.
+  const id = Math.random().toString(36).slice(2, 10)
   if (!send({ type: 'say', id, text })) {
     alert('Not connected to the relay.')
     return
@@ -270,6 +272,21 @@ function ackLabel(kind: AckKind): string {
 function esc(s: string): string {
   return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 }
+
+// Surface script errors on the page: a silent failure here means messages
+// that never leave the page.
+function showError(text: string): void {
+  let el = document.getElementById('error')
+  if (!el) {
+    el = document.createElement('div')
+    el.id = 'error'
+    el.className = 'panel bad'
+    document.querySelector('main')!.prepend(el)
+  }
+  el.textContent = `Error: ${text}`
+}
+window.addEventListener('error', e => showError(e.message))
+window.addEventListener('unhandledrejection', e => showError(String(e.reason)))
 
 connect()
 render()

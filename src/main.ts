@@ -6,6 +6,7 @@ import {
   waitForEvenAppBridge,
   TextContainerProperty,
   CreateStartUpPageContainer,
+  RebuildPageContainer,
   TextContainerUpgrade,
   OsEventTypeList,
   AudioInputSource,
@@ -81,17 +82,26 @@ function textBox(b: Box, content: string, capture = false): TextContainerPropert
   })
 }
 
+function pageTexts(): TextContainerProperty[] {
+  return [
+    textBox(BOX.hdr, header()),
+    textBox(BOX.msg, `Waiting for your whisperer...\n\nRoom: ${ROOM}`, true),
+    textBox(BOX.foot, FOOTER),
+  ]
+}
+
+// The startup page can only be created once per app session. A dev reload
+// (Vite HMR) runs this again while the page still exists, so creation fails;
+// rebuild the existing page instead, or the mic and text updates stay dead.
 const created = await bridge.createStartUpPageContainer(
-  new CreateStartUpPageContainer({
-    containerTotalNum: 3,
-    textObject: [
-      textBox(BOX.hdr, header()),
-      textBox(BOX.msg, `Waiting for your whisperer...\n\nRoom: ${ROOM}`, true),
-      textBox(BOX.foot, FOOTER),
-    ],
-  }),
+  new CreateStartUpPageContainer({ containerTotalNum: 3, textObject: pageTexts() }),
 )
-if (created !== 0) note(`page create failed: ${created}`)
+if (created !== 0) {
+  const rebuilt = await bridge.rebuildPageContainer(
+    new RebuildPageContainer({ containerTotalNum: 3, textObject: pageTexts() }),
+  )
+  if (!rebuilt) note(`page create failed (${created}) and rebuild failed`)
+}
 
 // Text upgrades go out one at a time; a newer value replaces a queued one.
 // `done` callbacks run once that exact content has been accepted.
@@ -264,6 +274,15 @@ function onAudio(pcm: Uint8Array): void {
 
 const gestures = new GestureDetector()
 
+// Raw readings go to the relay log once a second, so a hardware run can be
+// replayed against the gesture detector afterwards.
+let imuBatch: [number, number, number, number][] = []
+setInterval(() => {
+  if (!imuBatch.length) return
+  send({ type: 'imu', s: imuBatch })
+  imuBatch = []
+}, 1000)
+
 async function startImu(): Promise<void> {
   if (FAKE) return // simulator 0.9.5 rejects imuControl
   try {
@@ -296,7 +315,10 @@ bridge.onEvenHubEvent(event => {
   const sys = event.sysEvent
   if (sys?.imuData) {
     state.lastImu = Date.now()
-    const g = gestures.push(performance.now(), Number(sys.imuData.x), Number(sys.imuData.y), Number(sys.imuData.z))
+    const t = performance.now()
+    const [x, y, z] = [Number(sys.imuData.x), Number(sys.imuData.y), Number(sys.imuData.z)]
+    imuBatch.push([Math.round(t), x, y, z])
+    const g = gestures.push(t, x, y, z)
     if (g === 'nod') ack('nod')
     else if (g === 'shake') ack('shake')
     return
