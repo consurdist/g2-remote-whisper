@@ -18,6 +18,7 @@ G2 display ◀── wearer app ◀──WS── relay ◀── whisperer type
 | `whisper.html`, `src/whisper.ts` | Whisperer page: audio playback, typing, quick prompts, delivery and ack status. |
 | `src/protocol.ts` | Message types shared by both sides. |
 | `analysis/replay.ts` | Replays recorded accelerometer data (relay logs or `imu-probe` logs) through the gesture detector: `node analysis/replay.ts logs/<file>.jsonl`. |
+| `analysis/tune.ts` | Scores detector settings against the labelled runs (`node analysis/tune.ts`), or grid-searches them (`--grid`). |
 | `relay/relay.ts` | Dev relay: a WebSocket at `/relay` on the Vite dev server. Logs messages, audio gaps and the raw accelerometer stream to `logs/<start>-<room>.jsonl`. |
 
 Audio is raw 16 kHz s16le mono in 100 ms chunks (3200 B, ~32 KB/s). No speech
@@ -52,14 +53,25 @@ npm run dev
 The header shows the relay link, whether mic audio is flowing, and how many
 people are listening. The latest message dims after 20 s.
 
+## Gesture detection (from hardware run 2)
+
+Real gestures are gentler than the `imu-probe` recordings suggested: nods
+were 4–13 deg pitch spikes (not 16–22), shakes swung y only +-0.1–0.2 g. Talking
+with natural head movement produced almost no motion. The detector waits for
+a movement to settle, then classifies it: y swinging to both sides about as
+much as x = shake; short pitch spikes that return to rest with little y = nod.
+On the labelled data: nods 9/9, shakes 8/10, double nods 3/3, no false
+triggers while talking, one false nod in ~13 min of other recordings. To
+retune, record a run (the relay logs raw readings), add its sets to
+`analysis/tune.ts`, and run `--grid`.
+
 ## Open questions for the first hardware run
 
 1. **Delay:** mouth to whisperer's ears, and whisperer's Enter to glasses. The
    page shows "on glasses in N ms"; audio delay needs a clap test.
 2. **Phone locked:** does the mic stream stop like the IMU does (~3 min)? The
    relay logs `audioGap` and the wearer sends "mic paused / resumed".
-3. **Gestures:** are the nod / shake thresholds right on real heads, and do
-   head movements while talking trigger false acks?
+3. **Gestures:** tuned on one wearer (see above); check on other people.
 4. **WebSocket from the Even App WebView:** same-origin, so no whitelist
    entry should be needed. Confirm.
 
