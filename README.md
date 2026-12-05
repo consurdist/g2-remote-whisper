@@ -4,6 +4,8 @@ A second person listens to your G2 microphone live and types to your glasses.
 You acknowledge with a tap or a nod, or say "no" with a head shake. They see
 when each message reached the glasses and how you answered.
 
+![What the wearer sees](docs/wearer-view.png)
+
 ```
 G2 mic ──PCM──▶ wearer app (phone) ──WS──▶ relay ──▶ whisperer page (plays audio)
 G2 display ◀── wearer app ◀──WS── relay ◀── whisperer types
