@@ -3,6 +3,5 @@ logs
 .git
 .whisper-key
 .wearer-key
-.tunnel-token
 *.ehpk
 deploy/.env
