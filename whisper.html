@@ -23,7 +23,12 @@
       textarea { width: 100%; min-height: 80px; resize: vertical; font: inherit; color: var(--text); background: #181818; border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
       .compose-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 12px; }
       .canned { display: flex; flex-wrap: wrap; gap: 8px; }
+      .canned button { display: inline-flex; align-items: center; max-width: 100%; }
+      .canned button .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
       .canned button kbd { color: var(--dim); font-size: 11px; margin-left: 6px; }
+      .canned button.macro { border-style: dashed; border-color: #5a6b5a; }
+      .canned button .del { color: var(--dim); margin: -4px -6px -4px 8px; padding: 2px 6px; border-radius: 6px; }
+      .canned button .del:hover { color: var(--bad); background: #2a2a2a; }
       ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
       li { border-left: 3px solid var(--line); padding: 4px 10px; }
       li.shown { border-color: #4a7a4a; } li.acked { border-color: var(--accent); } li.no { border-color: var(--bad); }
@@ -97,13 +102,16 @@
         <textarea id="text" maxlength="400" placeholder="Type a whisper. Enter sends, Shift+Enter adds a new line."></textarea>
         <div class="compose-foot">
           <span class="dim" id="count">0 / 400</span>
-          <button id="send" class="primary">Send</button>
+          <span>
+            <button id="save" title="Keep this text as a quick-prompt button below">Save as button</button>
+            <button id="send" class="primary">Send</button>
+          </span>
         </div>
       </section>
 
       <section class="panel">
         <div class="canned" id="canned"></div>
-        <div class="dim" style="font-size:12px;margin-top:8px">Option+1…9 sends a quick prompt from anywhere.</div>
+        <div class="dim" style="font-size:12px;margin-top:8px">Option+1…9 sends a quick prompt from anywhere. Dashed buttons are your saved macros (kept in this browser); × removes one.</div>
       </section>
 
       <section class="panel">

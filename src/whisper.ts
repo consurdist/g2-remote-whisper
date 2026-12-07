@@ -142,17 +142,91 @@ $('send').addEventListener('click', () => {
   textEl.focus()
 })
 
+// Quick prompts: the built-in ones, then the whisperer's own macros, saved
+// from the compose box and kept in this browser's localStorage.
+const MACROS_KEY = 'rw_macros'
+const MAX_MACROS = 30
+
+function loadMacros(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(MACROS_KEY) ?? '[]')
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+let macros = loadMacros()
+
+function saveMacros(): void {
+  localStorage.setItem(MACROS_KEY, JSON.stringify(macros))
+}
+
+/** Built-in prompts and macros, in button order (Option+1…9 follow it). */
+function prompts(): string[] {
+  return [...CANNED, ...macros]
+}
+
 const cannedEl = $('canned')
-CANNED.forEach((text, i) => {
-  const b = document.createElement('button')
-  b.innerHTML = `${text}<kbd>⌥${i + 1}</kbd>`
-  b.addEventListener('click', () => say(text))
-  cannedEl.appendChild(b)
+function renderPrompts(): void {
+  cannedEl.replaceChildren()
+  prompts().forEach((text, i) => {
+    const isMacro = i >= CANNED.length
+    const b = document.createElement('button')
+    b.title = text
+    const label = document.createElement('span')
+    label.className = 'label'
+    label.textContent = text
+    b.appendChild(label)
+    if (i < 9) {
+      const kbd = document.createElement('kbd')
+      kbd.textContent = `⌥${i + 1}`
+      b.appendChild(kbd)
+    }
+    b.addEventListener('click', () => say(text))
+    if (isMacro) {
+      b.classList.add('macro')
+      const del = document.createElement('span')
+      del.className = 'del'
+      del.textContent = '×'
+      del.title = 'Remove this button'
+      del.setAttribute('role', 'button')
+      del.addEventListener('click', e => {
+        e.stopPropagation()
+        macros = macros.filter(m => m !== text)
+        saveMacros()
+        renderPrompts()
+      })
+      b.appendChild(del)
+    }
+    cannedEl.appendChild(b)
+  })
+}
+renderPrompts()
+
+$('save').addEventListener('click', () => {
+  const text = textEl.value.trim()
+  const note = $('count')
+  if (!text) {
+    textEl.focus()
+    return
+  }
+  if (prompts().includes(text)) {
+    note.textContent = 'Already a button'
+  } else {
+    macros.push(text)
+    if (macros.length > MAX_MACROS) macros.shift()
+    saveMacros()
+    renderPrompts()
+    note.textContent = 'Saved as a button'
+  }
+  setTimeout(updateCount, 1500)
+  textEl.focus()
 })
+
 document.addEventListener('keydown', e => {
   const m = /^Digit([1-9])$/.exec(e.code)
   if (e.altKey && m) {
-    const text = CANNED[Number(m[1]) - 1]
+    const text = prompts()[Number(m[1]) - 1]
     if (text) {
       e.preventDefault()
       say(text)
