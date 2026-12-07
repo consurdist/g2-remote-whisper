@@ -33,7 +33,14 @@ export type ToWhisperer = Shown | Ack | Status | Presence | Pong
 
 export const SAMPLE_RATE = 16000
 
+/**
+ * The relay socket on this page's own server. A `key` in the page URL (the
+ * wearer's link on the hosted server) is passed on; the whisperer's key
+ * travels as a cookie instead. See relay/gate.ts.
+ */
 export function relayUrl(role: Role, room: string): string {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:'
-  return `${proto}//${location.host}/relay?role=${role}&room=${encodeURIComponent(room)}`
+  const key = new URLSearchParams(location.search).get('key')
+  const keyParam = key ? `&key=${encodeURIComponent(key)}` : ''
+  return `${proto}//${location.host}/relay?role=${role}&room=${encodeURIComponent(room)}${keyParam}`
 }

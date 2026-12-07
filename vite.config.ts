@@ -2,25 +2,17 @@ import { defineConfig, type Plugin } from 'vite'
 import type { Server } from 'node:http'
 import { join } from 'node:path'
 import { attachRelay } from './relay/relay.ts'
-import { PUBLIC_HOST, gateMiddleware, gateUpgrades, loadKey, shareLink } from './relay/gate.ts'
 
-// Dev-only: the dev server doubles as the relay. The phone loads the wearer
-// app from this server, so its WebSocket to /relay is same-origin and needs no
-// network whitelist entry. The whisperer page is /whisper.html on the same
-// server, on the LAN or through the Cloudflare tunnel at PUBLIC_HOST
-// (`npm run tunnel`), where it needs the secret link (see relay/gate.ts).
+// Dev-only: the dev server doubles as the relay, open to the LAN with no
+// keys. The phone loads the wearer app from this server, so its WebSocket to
+// /relay is same-origin and needs no network whitelist entry. The whisperer
+// page is /whisper.html. The hosted version (gated) is server/serve.ts.
 function relay(): Plugin {
   return {
     name: 'remote-whisper-relay',
     configureServer(server) {
-      const key = loadKey(join(process.cwd(), '.whisper-key'))
-      server.middlewares.use(gateMiddleware(key))
       const http = server.httpServer as Server | null
-      if (http) {
-        gateUpgrades(http, key)
-        attachRelay(http, join(process.cwd(), 'logs'))
-        http.once('listening', () => server.config.logger.info(`  ➜  Whisperer link: ${shareLink(key)}`))
-      }
+      if (http) attachRelay(http, join(process.cwd(), 'logs'))
     },
   }
 }
@@ -28,6 +20,9 @@ function relay(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [relay()],
-  server: { host: true, port: 5173, strictPort: true, allowedHosts: [PUBLIC_HOST] },
-  build: { target: 'esnext' },
+  server: { host: true, port: 5173, strictPort: true },
+  build: {
+    target: 'esnext',
+    rollupOptions: { input: { main: 'index.html', whisper: 'whisper.html' } },
+  },
 })

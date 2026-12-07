@@ -1,0 +1,34 @@
+# Remote Whisper on its own Nanode. Runs from /opt/whisper/deploy;
+# secrets come from ./.env, written by deploy.sh from the Mac's key files.
+name: whisper
+
+services:
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - relay
+
+  relay:
+    build: ..
+    restart: unless-stopped
+    environment:
+      WHISPER_KEY: ${WHISPER_KEY}
+      WEARER_KEY: ${WEARER_KEY}
+    volumes:
+      # Session logs (jsonl), owned by uid 1000 (the image's node user).
+      - ../logs:/app/logs
+
+volumes:
+  caddy_data:
+  caddy_config:

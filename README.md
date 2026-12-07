@@ -21,7 +21,8 @@ G2 display ◀── wearer app ◀──WS── relay ◀── whisperer type
 | `src/protocol.ts` | Message types shared by both sides. |
 | `analysis/replay.ts` | Replays recorded accelerometer data (relay logs or `imu-probe` logs) through the gesture detector: `node analysis/replay.ts logs/<file>.jsonl`. |
 | `analysis/tune.ts` | Scores detector settings against the labelled runs (`node analysis/tune.ts`), or grid-searches them (`--grid`). |
-| `relay/relay.ts` | Dev relay: a WebSocket at `/relay` on the Vite dev server. Logs messages, audio gaps and the raw accelerometer stream to `logs/<start>-<room>.jsonl`. |
+| `server/serve.ts`, `relay/gate.ts`, `deploy/` | Hosted server: pages and relay behind two secret links, deployed with Docker and Caddy. |
+| `relay/relay.ts` | Relay: a WebSocket at `/relay`, on the Vite dev server or the hosted server. Logs messages, audio gaps and the raw accelerometer stream to `logs/<start>-<room>.jsonl`. |
 
 Audio is raw 16 kHz s16le mono, 32 KB/s. The G2 sends it in 50 ms chunks
 (1600 B, 20 per second), not the 100 ms the docs describe. No speech
@@ -42,29 +43,34 @@ npm run dev
   same network, then **Start listening**.
 - **Rooms:** add `?room=<name>` to both URLs. The default is `dev`.
 
-## Sharing with a remote whisperer (Cloudflare tunnel)
+## Hosted at whisper.lophian.dev
 
-`whisper.lophian.dev` is a Cloudflare Tunnel (`g2-remote-whisper`, remotely
-managed) that forwards to the dev server on this Mac. Nothing is hosted
-remotely: when the Mac or `npm run dev` is off, the page is down.
+The hosted copy runs on its own Linode Nanode (45.56.111.131, Ubuntu 24.04,
+1 GB), so neither the Mac nor home Wi-Fi is needed: the phone streams over
+any connection. Caddy terminates TLS; the relay and pages come from
+`server/serve.ts` in a Node 24 container (`deploy/`). DNS is a DNS-only A
+record on Cloudflare.
 
 ```bash
-brew install cloudflared   # once
-npm run dev                # in one terminal
-npm run tunnel             # in another; reads the token from .tunnel-token
-npm run link               # prints the secret link to send your friend
+npm run deploy      # build on the Mac, sync, (re)start; first run installs Docker
+npm run link        # print the whisperer link, the wearer link and its QR command
+npm run pull-logs   # copy the server's session logs into logs/
 ```
 
-- **Secret link:** requests through the tunnel need the key from
-  `.whisper-key`, once in the URL (it becomes a 30-day cookie), else 404.
-  Public visitors only get the whisperer page and can only join the relay
-  as a whisperer. See `relay/gate.ts`.
-- **Revoke all links:** delete `.whisper-key` and restart `npm run dev`.
-- **Secrets:** `.tunnel-token` and `.whisper-key` are git-ignored. A new
-  tunnel token comes from the Cloudflare dashboard (Zero Trust → Networks →
-  Tunnels) or the API.
-- The phone keeps using the LAN URL; only the whisperer goes through the
-  tunnel.
+- **Two secret links.** The whisperer link (`.whisper-key`) becomes a 30-day
+  cookie and opens the whisperer page. The wearer link (`.wearer-key`) opens
+  the wearer app; scan its QR from Developer Mode. Each key only joins the
+  relay in its own role; anything else gets 404. Add `&room=<name>` to both,
+  or pass the room to `npm run link -- <room>`. See `relay/gate.ts`.
+- **Revoke:** delete a key file and `npm run deploy`.
+- **Secrets:** `.whisper-key`, `.wearer-key` and `.server-ip` are
+  git-ignored; deploy writes the keys to `/opt/whisper/deploy/.env`.
+- **SSH:** `ssh -i ~/.ssh/whisper root@45.56.111.131`. Inbound traffic is
+  limited to 22/80/443 by a Linode Cloud Firewall.
+- **Logs** stay on the server in `/opt/whisper/logs` (messages and raw
+  accelerometer readings; audio is never stored).
+- **Development** stays local: `npm run dev` on the LAN is ungated and has
+  hot reload. `npm run serve` runs the hosted server locally on :8080.
 
 ## On the glasses
 

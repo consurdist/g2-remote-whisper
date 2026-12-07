@@ -1,4 +1,5 @@
-// Dev relay: a WebSocket endpoint at /relay on the Vite dev server.
+// Relay: a WebSocket endpoint at /relay, on the Vite dev server (LAN) or the
+// hosted server (server/serve.ts).
 //
 // Peers join a room as `wearer` or `whisperer`. Binary frames (audio) and
 // JSON text frames from the wearer go to every whisperer in the room; text
@@ -21,15 +22,19 @@ type Peer = { ws: WebSocket; role: Role }
 /** Gaps between audio frames longer than this are logged on their own. */
 const AUDIO_GAP_MS = 500
 
+type Log = (rec: Record<string, unknown>) => void
+
+// No constructor parameter properties: server/serve.ts runs this file with
+// Node's type stripping, which doesn't support them.
 class Room {
   peers = new Set<Peer>()
   private audio = { frames: 0, bytes: 0, maxGap: 0, last: 0 }
   private timer: ReturnType<typeof setInterval> | undefined
+  private log: Log
 
-  constructor(
-    readonly name: string,
-    private log: (rec: Record<string, unknown>) => void,
-  ) {}
+  constructor(log: Log) {
+    this.log = log
+  }
 
   add(peer: Peer): void {
     this.peers.add(peer)
@@ -117,7 +122,15 @@ function byteLength(data: RawData): number {
   return data instanceof ArrayBuffer ? data.byteLength : data.length
 }
 
-export function attachRelay(server: Server, logDir: string): void {
+/**
+ * Serves the relay on `server`. `authorize`, if given, decides who may join
+ * in which role; refused upgrades get a 404.
+ */
+export function attachRelay(
+  server: Server,
+  logDir: string,
+  authorize?: (req: IncomingMessage, role: Role) => boolean,
+): void {
   mkdirSync(logDir, { recursive: true })
   const started = new Date().toISOString().replace(/[:.]/g, '-')
   const t0 = Date.now()
@@ -128,7 +141,7 @@ export function attachRelay(server: Server, logDir: string): void {
     let room = rooms.get(name)
     if (!room) {
       const file = join(logDir, `${started}-${name}.jsonl`)
-      room = new Room(name, rec => {
+      room = new Room(rec => {
         appendFileSync(file, JSON.stringify({ t: Date.now() - t0, wall: new Date().toISOString(), ...rec }) + '\n')
       })
       rooms.set(name, room)
@@ -140,7 +153,8 @@ export function attachRelay(server: Server, logDir: string): void {
     const url = new URL(req.url ?? '/', 'http://x')
     if (url.pathname !== '/relay') return // leave Vite's HMR socket alone
     const role = url.searchParams.get('role')
-    if (role !== 'wearer' && role !== 'whisperer') {
+    if ((role !== 'wearer' && role !== 'whisperer') || (authorize && !authorize(req, role))) {
+      socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n')
       socket.destroy()
       return
     }

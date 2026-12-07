@@ -5,3 +5,6 @@ logs
 .DS_Store
 .tunnel-token
 .whisper-key
+.wearer-key
+.server-ip
+deploy/.env
