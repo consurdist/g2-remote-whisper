@@ -21,6 +21,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Role } from '../src/protocol.ts'
+import { parseRequestUrl } from './url.ts'
 
 export const PUBLIC_HOST = 'whisper.lophian.dev'
 const COOKIE = 'rw_key'
@@ -70,6 +71,12 @@ function notFound(res: ServerResponse): void {
   res.end('Not found')
 }
 
+export function badRequest(res: ServerResponse): void {
+  res.statusCode = 400
+  res.setHeader('Content-Type', 'text/plain')
+  res.end('Bad request')
+}
+
 const PAGES = new Set(['/', '/index.html', '/whisper.html'])
 
 /**
@@ -78,7 +85,8 @@ const PAGES = new Set(['/', '/index.html', '/whisper.html'])
  */
 export function gateRequest(keys: Keys, req: IncomingMessage, res: ServerResponse, next: () => void): void {
   res.setHeader('X-Robots-Tag', 'noindex, nofollow')
-  const url = new URL(req.url ?? '/', 'http://x')
+  const url = parseRequestUrl(req)
+  if (!url) return badRequest(res)
   if (url.pathname.startsWith('/assets/')) return next()
   if (!PAGES.has(url.pathname)) return notFound(res)
 
@@ -106,7 +114,8 @@ export function gateRequest(keys: Keys, req: IncomingMessage, res: ServerRespons
 
 /** May this upgrade request join the relay as `role`? Key from ?key= or the cookie. */
 export function mayJoin(keys: Keys, req: IncomingMessage, role: Role): boolean {
-  const url = new URL(req.url ?? '/', 'http://x')
+  const url = parseRequestUrl(req)
+  if (!url) return false
   const key = url.searchParams.get('key') ?? cookieKey(req)
   return roleFor(keys, key) === role
 }

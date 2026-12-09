@@ -10,7 +10,8 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname, join, resolve, sep } from 'node:path'
 import { attachRelay } from '../relay/relay.ts'
-import { gateRequest, loadKey, mayJoin, type Keys } from '../relay/gate.ts'
+import { badRequest, gateRequest, loadKey, mayJoin, type Keys } from '../relay/gate.ts'
+import { parseRequestUrl } from '../relay/url.ts'
 
 const PORT = Number(process.env.PORT ?? 8080)
 const DIST = resolve(process.env.DIST ?? 'dist')
@@ -45,7 +46,14 @@ const server = createServer((req, res) => {
     return
   }
   gateRequest(keys, req, res, async () => {
-    const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname)
+    // The gate has already rejected unparseable URLs, but percent-decoding
+    // can still fail (e.g. /assets/%E0%A4%A).
+    let path: string
+    try {
+      path = decodeURIComponent(parseRequestUrl(req)?.pathname ?? '')
+    } catch {
+      return badRequest(res)
+    }
     const file = resolve(join(DIST, path))
     if (!file.startsWith(DIST + sep)) {
       res.statusCode = 404

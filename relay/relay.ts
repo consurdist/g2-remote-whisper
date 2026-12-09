@@ -15,12 +15,16 @@ import type { Duplex } from 'node:stream'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { WebSocketServer, WebSocket, type RawData } from 'ws'
+import { parseRequestUrl } from './url.ts'
 
 type Role = 'wearer' | 'whisperer'
 type Peer = { ws: WebSocket; role: Role }
 
 /** Gaps between audio frames longer than this are logged on their own. */
 const AUDIO_GAP_MS = 500
+
+/** Larger messages close the sender's socket (code 1009). */
+const MAX_MESSAGE_BYTES = 64 * 1024
 
 type Log = (rec: Record<string, unknown>) => void
 
@@ -135,7 +139,9 @@ export function attachRelay(
   const started = new Date().toISOString().replace(/[:.]/g, '-')
   const t0 = Date.now()
   const rooms = new Map<string, Room>()
-  const wss = new WebSocketServer({ noServer: true })
+  // Real frames are small: 1600 B of audio, at most ~2 KB of JSON (a second
+  // of IMU readings). The ws default allows 100 MiB per message.
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE_BYTES })
 
   function roomFor(name: string): Room {
     let room = rooms.get(name)
@@ -150,7 +156,12 @@ export function attachRelay(
   }
 
   server.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-    const url = new URL(req.url ?? '/', 'http://x')
+    const url = parseRequestUrl(req)
+    if (!url) {
+      socket.write('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n')
+      socket.destroy()
+      return
+    }
     if (url.pathname !== '/relay') return // leave Vite's HMR socket alone
     const role = url.searchParams.get('role')
     if ((role !== 'wearer' && role !== 'whisperer') || (authorize && !authorize(req, role))) {
